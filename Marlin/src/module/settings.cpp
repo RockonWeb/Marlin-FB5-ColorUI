@@ -36,7 +36,7 @@
  */
 
 // Change EEPROM version if the structure changes
-#define EEPROM_VERSION "V91"
+#define EEPROM_VERSION "V92" // FB5 independent sound settings
 #define EEPROM_OFFSET 100
 
 // Check the integrity of data offsets.
@@ -55,7 +55,9 @@
 #include "stepper.h"
 #include "temperature.h"
 
-#if ENABLED(MKS_WIFI_MODULE)
+#if ENABLED(SERGEY_MKS_WIFI)
+  #include "mks_wifi/sergey_port.h"
+#elif ENABLED(MKS_WIFI_MODULE)
   #include "../feature/mks_wifi/wifi_module.h"
 #endif
 
@@ -178,7 +180,7 @@
   #include "../feature/ethernet.h"
 #endif
 
-#if ENABLED(SOUND_MENU_ITEM)
+#if ANY(SOUND_MENU_ITEM, SERGEY_MKS_WIFI)
   #include "../libs/buzzer.h"
 #endif
 
@@ -746,8 +748,15 @@ typedef struct SettingsDataStruct {
   //
   // MKS_WIFI_MODULE
   //
-  #if ENABLED(MKS_WIFI_MODULE)
+  #if ANY(MKS_WIFI_MODULE, SERGEY_MKS_WIFI)
     mks_wifi_settings_t mks_wifi_settings;              // M587 S P
+  #endif
+
+  //
+  // FB5 sound preferences
+  //
+  #if ENABLED(SERGEY_MKS_WIFI)
+    bool fb5_sound_settings[FB5_SOUND_COUNT];
   #endif
 
   //
@@ -1939,9 +1948,13 @@ void MarlinSettings::postprocess() {
     //
     // MKS WiFi module
     //
-    #if ENABLED(MKS_WIFI_MODULE)
+    #if ANY(MKS_WIFI_MODULE, SERGEY_MKS_WIFI)
       _FIELD_TEST(mks_wifi_settings);
       EEPROM_WRITE(mks_wifi);
+    #endif
+    #if ENABLED(SERGEY_MKS_WIFI)
+      _FIELD_TEST(fb5_sound_settings);
+      EEPROM_WRITE(fb5_sounds);
     #endif
 
     //
@@ -3171,9 +3184,13 @@ void MarlinSettings::postprocess() {
       //
       // MKS WiFi module
       //
-      #if ENABLED(MKS_WIFI_MODULE)
+      #if ANY(MKS_WIFI_MODULE, SERGEY_MKS_WIFI)
         _FIELD_TEST(mks_wifi_settings);
         EEPROM_READ(mks_wifi);
+      #endif
+      #if ENABLED(SERGEY_MKS_WIFI)
+        _FIELD_TEST(fb5_sound_settings);
+        EEPROM_READ(fb5_sounds);
       #endif
 
       //
@@ -4055,7 +4072,10 @@ void MarlinSettings::reset() {
   //
   // MKS WiFi module
   //
-  TERN_(MKS_WIFI_MODULE, mks_wifi_reset_settings());
+  #if ANY(MKS_WIFI_MODULE, SERGEY_MKS_WIFI)
+    mks_wifi_reset_settings();
+  #endif
+  TERN_(SERGEY_MKS_WIFI, fb5_sound_reset());
 
   //
   // Hotend Idle Timeout

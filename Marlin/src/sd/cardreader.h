@@ -220,6 +220,11 @@ public:
 
   // Basic file ops
   static void openFileRead(const char * const path, const uint8_t subcall=0);
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_HEATED_BED, HAS_FAN) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+    static uint32_t fb5_preview_epoch;
+    static char fb5_preview_name[66];
+    static bool fb5_preview_snapshot(MediaFile &out);
+  #endif
   static void openFileWrite(const char * const path);
   static void closefile(const bool store_location=false);
   static bool fileExists(const char * const name);
@@ -236,6 +241,13 @@ public:
   static void cd(const char *relpath);
   static int8_t cdup();
   static int16_t get_num_items();
+  static uint32_t fb5_gallery_revision; // directory / media cache generation
+  #if ENABLED(SERGEY_MKS_WIFI)
+    // FB5 recent WiFi uploads v1
+    static void fb5_note_upload(const char *sfn);
+    static void fb5_rebuild_recent();
+    static void fb5_select_menu_file(const int16_t nr);
+  #endif
 
   // Select a file
   static void selectFileByIndex(const int16_t nr);

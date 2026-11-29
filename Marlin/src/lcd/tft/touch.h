@@ -74,6 +74,8 @@ typedef void (*touch_handler_t)(touch_event_t*);
 // Controls beyond this limit are ignored, so it must cover the busiest screen.
 #if ENABLED(NOVIN3DP_GALAXY_UI)
   #define MAX_CONTROLS             52   // G-code keyboard: 44 keys + 4 buttons + header
+#elif ALL(TFT_COLOR_UI, TOUCH_SCREEN) && ANY(MKS_WIFI_MODULE, SERGEY_MKS_WIFI) && DISABLED(NOVIN3DP_GALAXY_UI) // FB5_COLORUI_TOOLS
+  #define MAX_CONTROLS             48   // WiFi keyboard (43 controls maximum)
 #elif TFT_HEIGHT >= 480
   #define MAX_CONTROLS             32
 #else

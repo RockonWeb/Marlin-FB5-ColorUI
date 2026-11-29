@@ -463,7 +463,21 @@ void MarlinUI::init_lcd() {
 
 #if DISABLED(NOVIN3DP_GALAXY_UI)
 
+#if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_HEATED_BED, HAS_FAN) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+  void fb5_print_screen_invalidate();
+#endif
+
+#if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_MEDIA) && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+  void fb5_gallery_screen_invalidate();
+#endif
+
 void MarlinUI::clear_lcd() {
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_MEDIA) && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+    fb5_gallery_screen_invalidate();
+  #endif
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_HEATED_BED, HAS_FAN) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+    fb5_print_screen_invalidate();
+  #endif
   #if ENABLED(TOUCH_SCREEN)
     touch.reset();
     draw_menu_navigation = false;

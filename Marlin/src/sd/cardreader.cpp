@@ -32,6 +32,16 @@
 
 #include "cardreader.h"
 
+#if ENABLED(SERGEY_MKS_WIFI)
+  namespace {
+    constexpr uint8_t FB5_RECENT_LIMIT = 32;
+    char fb5_recent_names[FB5_RECENT_LIMIT][FILENAME_LENGTH];
+    int16_t fb5_recent_raw[FB5_RECENT_LIMIT];
+    int16_t fb5_recent_skip[FB5_RECENT_LIMIT];
+    uint8_t fb5_recent_count, fb5_recent_visible;
+  }
+#endif
+
 #include "../libs/hex_print.h"
 #include "../lcd/marlinui.h"
 
@@ -96,6 +106,7 @@ IF_DISABLED(NO_SD_AUTOSTART, uint8_t CardReader::autofile_index); // = 0
 MediaFile CardReader::root, CardReader::workDir, CardReader::workDirParents[MAX_DIR_DEPTH];
 uint8_t CardReader::workDirDepth;
 int16_t CardReader::nrItems = -1;
+uint32_t CardReader::fb5_gallery_revision = 0;
 
 #if ENABLED(SDCARD_SORT_ALPHA)
 
@@ -148,6 +159,17 @@ DiskIODriver* CardReader::driver = (
 
 MarlinVolume CardReader::volume;
 MediaFile CardReader::myfile;
+#if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_HEATED_BED, HAS_FAN) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+  uint32_t CardReader::fb5_preview_epoch = 0;
+  char CardReader::fb5_preview_name[66] = {};
+  // Copy a read-only SdFile handle. Its cursor and cluster state are independent
+  // of myfile and sdpos; never seek the actual print stream.
+  bool CardReader::fb5_preview_snapshot(MediaFile &out) {
+    if (!isFileOpen() || !myfile.isFile() || flag.saving) return false;
+    out = myfile;
+    return out.seekSet(0);
+  }
+#endif
 
 #if HAS_MEDIA_SUBCALLS
   uint8_t CardReader::file_subcall_ctr;
@@ -522,6 +544,7 @@ void CardReader::mount(const bool alert/*=true*/) {
 
   flag.mounted = false;
   nrItems = -1;
+  ++fb5_gallery_revision;
   if (root.isOpen()) root.close();
 
   const bool driver_init = (
@@ -551,6 +574,7 @@ bool CardReader::mount_async(const bool alert) {
       if (PENDING(millis(), mount_settle_ms)) break;
       flag.mounted = false;
       nrItems = -1;
+      ++fb5_gallery_revision;
       if (root.isOpen()) root.close();
       driver->initStart(SD_SPI_SPEED, SD_SS_PIN);
       mount_state = MOUNT_INIT;
@@ -762,6 +786,9 @@ void CardReader::manage_media() {
     #endif
   ) {
     flag.workDirIsRoot = true;          // Return to root on release
+    #if ENABLED(SERGEY_MKS_WIFI)
+      fb5_recent_count = fb5_recent_visible = 0;
+    #endif
     release();
     //TERN_(HAS_MULTI_VOLUME, prev_stat = INSERT_NONE); // HACK to try mounting any remaining media
   }
@@ -813,6 +840,7 @@ void CardReader::release() {
   flag.mounted = false;
   flag.workDirIsRoot = true;
   nrItems = -1;
+  ++fb5_gallery_revision;
   SERIAL_ECHO_MSG(STR_SD_CARD_RELEASED);
 
   TERN_(NO_SD_DETECT, ui.refresh());
@@ -974,6 +1002,10 @@ void CardReader::openFileRead(const char * const path, const uint8_t subcall_typ
     }
 
     selectFileByName(fname);
+    #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_HEATED_BED, HAS_FAN) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+      ++fb5_preview_epoch;
+      strlcpy(fb5_preview_name, longFilename[0] ? longFilename : fname, sizeof(fb5_preview_name));
+    #endif
     ui.set_status(longFilename[0] ? longFilename : fname);
   }
   else
@@ -1060,6 +1092,8 @@ void CardReader::removeFile(const char * const name) {
     if (myfile.remove(itsDirPtr, fname)) {
       SERIAL_ECHOLNPGM("File deleted:", fname);
       sdpos = 0;
+      nrItems = -1;
+      ++fb5_gallery_revision;
       TERN_(SDCARD_SORT_ALPHA, presort());
     }
     else
@@ -1404,6 +1438,7 @@ void CardReader::cd(const char * relpath) {
     if (workDirDepth < MAX_DIR_DEPTH)
       workDirParents[workDirDepth++] = workDir;
     nrItems = -1;
+    ++fb5_gallery_revision;
     TERN_(SDCARD_SORT_ALPHA, presort());
   }
   else
@@ -1416,6 +1451,7 @@ void CardReader::cd(const char * relpath) {
 int8_t CardReader::cdup() {
   if (workDirDepth > 0) {                                               // At least 1 dir has been saved
     nrItems = -1;
+    ++fb5_gallery_revision;
     workDir = --workDirDepth ? workDirParents[workDirDepth - 1] : root; // Use parent, or root if none
     TERN_(SDCARD_SORT_ALPHA, presort());
   }
@@ -1431,6 +1467,7 @@ void CardReader::cdroot() {
   flag.workDirIsRoot = true;
   workDirDepth = 0;
   nrItems = -1;
+  ++fb5_gallery_revision;
   TERN_(SDCARD_SORT_ALPHA, presort());
 }
 
@@ -1763,9 +1800,87 @@ void CardReader::cdroot() {
 //
 // Return the count of visible items in the working directory.
 //
+// FB5 recent WiFi uploads v1. Keep only verified short names, newest first.
+#if ENABLED(SERGEY_MKS_WIFI)
+
+
+  void CardReader::fb5_note_upload(const char *sfn) {
+    if (!sfn || !*sfn || strlen(sfn) >= FILENAME_LENGTH) return;
+    uint8_t pos = 0;
+    while (pos < fb5_recent_count && strcasecmp(sfn, fb5_recent_names[pos])) ++pos;
+    if (pos == fb5_recent_count && fb5_recent_count < FB5_RECENT_LIMIT) ++fb5_recent_count;
+    if (pos >= FB5_RECENT_LIMIT) pos = FB5_RECENT_LIMIT - 1;
+    for (; pos > 0; --pos)
+      memcpy(fb5_recent_names[pos], fb5_recent_names[pos-1], FILENAME_LENGTH);
+    strcpy(fb5_recent_names[0], sfn);
+    nrItems = -1;
+    ++fb5_gallery_revision;
+  }
+
+  // Called only when the directory cache is invalid. Scan the root once;
+  // do not scan on every touch redraw. Never modify the printing file.
+  void CardReader::fb5_rebuild_recent() {
+    fb5_recent_visible = 0;
+    if (!flag.workDirIsRoot || !fb5_recent_count || !isMounted()) return;
+    int16_t found[FB5_RECENT_LIMIT];
+    for (uint8_t j = 0; j < FB5_RECENT_LIMIT; ++j) found[j] = -1;
+    MediaFile dir = workDir;
+    dir.rewind();
+    dir_t p;
+    int16_t raw = 0;
+    while (dir.readDir(&p, longFilename) > 0) {
+      hal.watchdog_refresh();
+      if (!is_visible_entity(p)) continue;
+      if (!flag.filenameIsDir) {
+        char sfn[FILENAME_LENGTH];
+        createFilename(sfn, p);
+        for (uint8_t j = 0; j < fb5_recent_count; ++j)
+          if (!strcasecmp(sfn, fb5_recent_names[j])) found[j] = raw;
+      }
+      ++raw;
+    }
+    for (uint8_t j = 0; j < fb5_recent_count; ++j) {
+      if (found[j] < 0) continue;
+      const int16_t pos = TERN(SDCARD_RATHERRECENTFIRST, nrItems - 1 - found[j], found[j]);
+      fb5_recent_raw[fb5_recent_visible] = found[j];
+      uint8_t k = fb5_recent_visible++;
+      while (k && fb5_recent_skip[k-1] > pos) {
+        fb5_recent_skip[k] = fb5_recent_skip[k-1];
+        --k;
+      }
+      fb5_recent_skip[k] = pos;
+    }
+  }
+
+  // UI-only permutation, no duplicate entries and no changes to M20/M23.
+  void CardReader::fb5_select_menu_file(const int16_t nr) {
+    const int16_t count = get_num_items();
+    if (nr < 0 || nr >= count) return;
+    #if ENABLED(SDCARD_SORT_ALPHA)
+      selectFileByIndexSorted(nr);
+    #else
+      if (!flag.workDirIsRoot || !fb5_recent_visible) {
+        selectFileByIndexSorted(nr);
+        return;
+      }
+      if (nr < fb5_recent_visible) {
+        selectFileByIndex(fb5_recent_raw[nr]);
+        return;
+      }
+      int16_t rank = nr - fb5_recent_visible;
+      for (uint8_t j = 0; j < fb5_recent_visible; ++j)
+        if (fb5_recent_skip[j] <= rank) ++rank;
+      selectFileByIndex(TERN(SDCARD_RATHERRECENTFIRST, count - 1 - rank, rank));
+    #endif
+  }
+#endif
+
 int16_t CardReader::get_num_items() {
   if (!isMounted()) return 0;
-  if (nrItems < 0) nrItems = countVisibleItems(workDir);
+  if (nrItems < 0) {
+    nrItems = countVisibleItems(workDir);
+    TERN_(SERGEY_MKS_WIFI, fb5_rebuild_recent());
+  }
   return nrItems;
 }
 

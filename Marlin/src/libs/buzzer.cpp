@@ -36,6 +36,15 @@ Buzzer::state_t Buzzer::state;
 CircularQueue<tone_t, TONE_QUEUE_LENGTH> Buzzer::buffer;
 Buzzer buzzer;
 
+#if ENABLED(SERGEY_MKS_WIFI)
+  bool fb5_sounds[FB5_SOUND_COUNT] = { true, true, true, false, true, true, false, false, true };
+  void fb5_sound_reset() {
+    constexpr bool defaults[] = { true, true, true, false, true, true, false, false, true };
+    static_assert(sizeof(defaults) == sizeof(fb5_sounds), "Sound defaults mismatch");
+    memcpy(fb5_sounds, defaults, sizeof(fb5_sounds));
+  }
+#endif
+
 /**
  * @brief Add a tone to the queue
  * @details Adds a tone_t structure to the ring buffer, will block IO if the

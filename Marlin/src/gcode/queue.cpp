@@ -25,6 +25,9 @@
  */
 
 #include "queue.h"
+#if ENABLED(SERGEY_MKS_WIFI)
+  #include "../module/mks_wifi/sergey_port.h"
+#endif
 GCodeQueue queue;
 
 #include "gcode.h"
@@ -467,6 +470,9 @@ void GCodeQueue::get_serial_commands() {
       hadData = true;
 
       const int c = read_serial(p);
+      #if ENABLED(SERGEY_MKS_WIFI)
+        if (p == 1) { if (c >= 0) mks_wifi_input(uint8_t(c)); continue; }
+      #endif
       if (c < 0) {
         // This should never happen, let's log it
         PORT_REDIRECT(SERIAL_PORTMASK(p));     // Reply to the serial port that sent the command

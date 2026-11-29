@@ -34,6 +34,9 @@ GcodeSuite gcode;
 
 #include "parser.h"
 #include "queue.h"
+#if ENABLED(SERGEY_MKS_WIFI)
+  #include "../module/mks_wifi/sergey_port.h"
+#endif
 #include "../module/motion.h"
 
 #if ENABLED(PRINTCOUNTER)
@@ -345,6 +348,14 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
   #if ENABLED(FLOWMETER_SAFETY)
     if (cooler.flowfault) {
       SERIAL_ECHO_MSG(STR_FLOWMETER_FAULT);
+      return;
+    }
+  #endif
+
+  #if ENABLED(SERGEY_MKS_WIFI)
+    if (!no_ok && sergey_wifi_dispatch()) {
+      if (!no_ok) queue.ok_to_send();
+      SERIAL_IMPL.msgDone();
       return;
     }
   #endif

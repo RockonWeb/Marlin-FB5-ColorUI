@@ -29,6 +29,9 @@
 #include "../../../feature/mks_wifi/wifi_upload.h"
 #include "../../../MarlinCore.h"
 #include "../../../sd/cardreader.h"
+#include "../../../lcd/marlinui.h"
+#include "../../../module/temperature.h"
+#include "../../../module/planner.h"
 
 static void set_wifi_str(uint8_t * const dst, const size_t dstsize, const char * const src) {
   memset(dst, '\0', dstsize);
@@ -61,16 +64,35 @@ void GcodeSuite::M587() {
 
   // Flash the module from MksWifi.bin, as done at startup when it's present
   if (parser.seen('U')) {
-    if (marlin.printingIsActive())
-      SERIAL_ECHOLNPGM("Not while printing.");
+    // FB5_COLORUI_TOOLS: the blocking ESP loader must not interrupt motion or heating.
+    if (marlin.printingIsActive() || marlin.printingIsPaused() || card.isFileOpen()
+        || planner.has_blocks_queued() || wifi_link_state == WIFI_TRANS_FILE || wifi_link_state == WIFI_WAIT_TRANS_START) {
+      SERIAL_ECHOLNPGM("Printer busy.");
+      TERN_(HAS_MARLINUI_MENU, ui.set_status(F("Printer busy")));
+    }
+    else if (TERN0(HAS_HOTEND, thermalManager.degTargetHotend(0) || thermalManager.degHotend(0) > 50)
+          || TERN0(HAS_HEATED_BED, thermalManager.degTargetBed() || thermalManager.degBed() > 50)) {
+      SERIAL_ECHOLNPGM("Cool printer below 50C first.");
+      TERN_(HAS_MARLINUI_MENU, ui.set_status(F("Cool printer below 50C")));
+    }
     else {
       if (!card.isMounted()) card.mount();
-      if (!card.isMounted())
+      if (!card.isMounted()) {
         SERIAL_ECHOLNPGM("No media.");
-      else if (!card.fileExists(ESP_FIRMWARE_FILE))
-        SERIAL_ECHOLNPGM("No " ESP_FIRMWARE_FILE " on the media.");
-      else
-        mks_wifi_firmware_update(true);
+        TERN_(HAS_MARLINUI_MENU, ui.set_status(F("Insert SD card")));
+      }
+      else {
+        card.cdroot();
+        if (!card.fileExists(ESP_FIRMWARE_FILE)) {
+          SERIAL_ECHOLNPGM("No " ESP_FIRMWARE_FILE " on the media.");
+          TERN_(HAS_MARLINUI_MENU, ui.set_status(F("No MksWifi.bin on SD")));
+        }
+        else {
+          TERN_(HAS_MARLINUI_MENU, ui.set_status(F("ESP update - DO NOT power off"), true));
+          mks_wifi_firmware_update(true);
+          TERN_(HAS_MARLINUI_MENU, ui.set_status(esp_upload.uploadResult == success ? F("ESP flash OK") : F("ESP flash FAILED")));
+        }
+      }
     }
     return;
   }

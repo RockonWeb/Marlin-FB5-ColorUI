@@ -23,6 +23,27 @@
 
 #include "../inc/MarlinConfig.h"
 
+// Independent optional sounds for FB5 Color UI. Raw BUZZ calls (alarms) remain unchanged.
+#if ENABLED(SERGEY_MKS_WIFI)
+  enum FB5SoundEvent : uint8_t {
+    FB5_SOUND_TOUCH,
+    FB5_SOUND_UI_OK,
+    FB5_SOUND_UI_ERROR,
+    FB5_SOUND_UPLOAD_START,
+    FB5_SOUND_UPLOAD_OK,
+    FB5_SOUND_UPLOAD_ERROR,
+    FB5_SOUND_PRINT_DONE,
+    FB5_SOUND_STARTUP,
+    FB5_SOUND_GCODE,
+    FB5_SOUND_COUNT
+  };
+  extern bool fb5_sounds[FB5_SOUND_COUNT];
+  void fb5_sound_reset();
+  #define FB5_SOUND_ENABLED(E) (fb5_sounds[E])
+#else
+  #define FB5_SOUND_ENABLED(E) true
+#endif
+
 #if HAS_BEEPER
 
   #include "circularqueue.h"
@@ -134,6 +155,6 @@
 
 #endif
 
-#define ERR_BUZZ() BUZZ(400, 40)
-#define OKAY_BUZZ() do{ BUZZ(100, 659); BUZZ(10); BUZZ(100, 698); }while(0)
+#define ERR_BUZZ() do{ if (FB5_SOUND_ENABLED(FB5_SOUND_UI_ERROR)) BUZZ(400, 40); }while(0)
+#define OKAY_BUZZ() do{ if (FB5_SOUND_ENABLED(FB5_SOUND_UI_OK)) { BUZZ(100, 659); BUZZ(10); BUZZ(100, 698); } }while(0)
 #define DONE_BUZZ(ok) do{ if (ok) OKAY_BUZZ(); else ERR_BUZZ(); }while(0)

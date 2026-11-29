@@ -107,6 +107,12 @@
 void menu_tune() {
   START_MENU();
   BACK_ITEM(MSG_MAIN_MENU);
+  #if ENABLED(ADVANCED_PAUSE_FEATURE)
+    if (marlin.printingIsActive()) {
+      void menu_change_filament();
+      SUBMENU(MSG_FILAMENTCHANGE, menu_change_filament);
+    }
+  #endif
 
   //
   // Speed:

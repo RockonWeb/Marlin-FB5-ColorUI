@@ -67,7 +67,17 @@ extern uint8_t marlin_debug_flags;
   #define _PORT_REDIRECT(n,p) REMEMBER(n,multiSerial.portMask,p)
   #define _PORT_RESTORE(n)    RESTORE(n)
   #define SERIAL_ASSERT(P)    if (multiSerial.portMask!=(P)) { debugger(); }
-  #if HAS_ETHERNET
+  #if ENABLED(SERGEY_MKS_WIFI)
+    // FB4S_WIFI sends framed text on USART1, not raw serial lines.
+    void mks_wifi_out_add(uint8_t *data, uint32_t size);
+    struct SergeyWifiSerial : public ForwardSerial<decltype(MYSERIAL2)> {
+      using Base = ForwardSerial<decltype(MYSERIAL2)>;
+      SergeyWifiSerial() : Base(false, MYSERIAL2) {}
+      size_t write(uint8_t c) { mks_wifi_out_add(&c, 1); return 1; }
+    };
+    extern SergeyWifiSerial sergeyWifiSerial;
+    #define _SERIAL_LEAF_2 sergeyWifiSerial
+  #elif HAS_ETHERNET
     typedef ConditionalSerial<decltype(MYSERIAL2)> SerialLeafT2;  // We need to create an instance here
     extern SerialLeafT2 msSerial2;
     #define _SERIAL_LEAF_2 msSerial2

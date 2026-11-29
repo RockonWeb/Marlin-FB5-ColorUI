@@ -53,7 +53,7 @@ void GcodeSuite::M300() {
   // Limits the tone duration to 0-5 seconds.
   NOMORE(duration, 5000U);
 
-  BUZZ(duration, frequency);
+  if (FB5_SOUND_ENABLED(FB5_SOUND_GCODE)) BUZZ(duration, frequency);
 }
 
 #endif // HAS_SOUND

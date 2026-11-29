@@ -162,7 +162,7 @@
 //
 // MKS WiFi Module
 //
-#if ENABLED(MKS_WIFI_MODULE)
+#if ANY(MKS_WIFI_MODULE, SERGEY_MKS_WIFI)
   #define WIFI_SERIAL_PORT                     1  // USART1
   #define WIFI_IO0_PIN                      PC13
   #define WIFI_IO1_PIN                      PC7
@@ -211,7 +211,7 @@
   #define TOUCH_BUTTONS_HW_SPI
   #define TOUCH_BUTTONS_HW_SPI_DEVICE          2
 
-  #define TFT_BUFFER_WORDS                 14400
+  #define TFT_BUFFER_WORDS                 8192
 #endif
 
 #define SPI_FLASH

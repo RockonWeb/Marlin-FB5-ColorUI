@@ -633,12 +633,16 @@ void upload_spin() {
 
 // Try to upload the given file at the given address
 void sendUpdateFile(const char *file, uint32_t address) {
+  // FB5_COLORUI_TOOLS: never report stale success on an unreadable file.
+  esp_upload.uploadResult = fileRead;
+  esp_upload.state = upload_idle;
   const char * const fname = card.diveToFile(false, update_curDir, ESP_FIRMWARE_FILE);
   if (!update_file.open(update_curDir, fname, O_READ)) return;
 
   esp_upload.fileSize = update_file.fileSize();
 
   if (esp_upload.fileSize == 0) {
+    esp_upload.uploadResult = emptyFile;
     update_file.close();
     return;
   }

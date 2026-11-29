@@ -1409,6 +1409,42 @@ static void net_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
 }
 
 static void wifi_list_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, MKS_WIFI_MODULE) && DISABLED(NOVIN3DP_GALAXY_UI) // FB5_COLORUI_TOOLS
+    if (!msgLen) return;
+    // Validate the whole message before replacing the visible scan list.
+    uint16_t pos = 1;
+    for (uint16_t i = 0; i < msg[0]; ++i) {
+      if (pos >= msgLen) return;
+      const uint8_t len = msg[pos++];
+      if (uint32_t(pos) + len + 1 > msgLen) return;
+      pos += len + 1;
+    }
+    ZERO(wifi_list.wifiName);
+    ZERO(wifi_list.RSSI);
+    uint8_t used = 0;
+    pos = 1;
+    for (uint16_t i = 0; i < msg[0] && used < WIFI_TOTAL_NUMBER; ++i) {
+      const uint8_t len = msg[pos++];
+      const uint8_t *name = msg + pos;
+      const int8_t rssi = int8_t(msg[pos + len]);
+      pos += len + 1;
+      if (!len || len >= sizeof(mks_wifi.ssid) || memchr(name, 0, len)) continue;
+      bool duplicate = false;
+      for (uint8_t j = 0; j < used; ++j)
+        if (strlen((const char*)wifi_list.wifiName[j]) == len && !memcmp(wifi_list.wifiName[j], name, len)) {
+          duplicate = true;
+          break;
+        }
+      if (duplicate) continue;
+      memcpy(wifi_list.wifiName[used], name, len);
+      wifi_list.RSSI[used++] = rssi;
+    }
+    wifi_list.getNameNum = used;
+    wifi_list.nameIndex = 0;
+    wifi_list.currentWifipage = used ? 1 : 0;
+    wifi_list.getPage = (used + NUMBER_OF_PAGE - 1) / NUMBER_OF_PAGE;
+    MKSW_COMMAND_SEND = true;
+  #else
   int wifiNameLen,wifiMsgIdex = 1;
   int8_t wifi_name_is_same = 0;
   int8_t i, j;
@@ -1465,6 +1501,7 @@ static void wifi_list_msg_handle(const uint8_t * const msg, const uint16_t msgLe
 
     MKSW_UI_LIST_REFRESH();
   }
+  #endif
 }
 
 static void gcode_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {

@@ -37,6 +37,15 @@
 #include "../../module/planner.h"
 #include "../../module/motion.h"
 
+#if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_MEDIA) && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+  #include "fb5_gallery.h"
+#endif
+
+#if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_HEATED_BED, HAS_FAN) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+  void menu_tune();
+  #include "fb5_print_screen.h"
+#endif
+
 #if HAS_CUTTER
   #include "../../feature/spindle_laser.h"
 #endif
@@ -76,10 +85,16 @@ void MarlinUI::tft_idle() {
   tft.queue.async();
 
   #if ENABLED(TOUCH_SCREEN)
-    if (tft.queue.is_empty()) {         // Touch driver is not DMA-aware, so only check for touch controls after screen drawing is completed
+    if (tft.queue.is_empty() && !tft.is_busy()) { // Also wait for direct thumbnail row DMA
       TERN_(HAS_SIM_TOUCH_RECTS, touch.sim_touch_rects()); // Last stage of drawing: the touch rects overlay
       touch.idle();
     }
+  #endif
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_HEATED_BED, HAS_FAN) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+    fb5_print::step();
+  #endif
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_MEDIA) && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+    fb5_gallery::step();
   #endif
 }
 
@@ -273,7 +288,32 @@ void draw_heater_status(uint16_t x, uint16_t y, const int8_t heater) {
 
 #endif // HAS_CUTTER
 
+// FB5 PETG shortcut: idle only, never change temperatures during a job.
+#if ALL(TOUCH_SCREEN, HAS_HEATED_BED) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320
+  static bool fb5_preheat_available() {
+    return !marlin.printer_busy() && !marlin.printingIsPaused() && !card.isFileOpen();
+  }
+  static void fb5_preheat_petg() {
+    if (!fb5_preheat_available()) return;
+    thermalManager.setTargetBed(80);
+    thermalManager.setTargetHotend(220, 0);
+    ui.set_status(F("PETG preheat 220/80"));
+    ui.refresh();
+  }
+#endif
+
 void MarlinUI::draw_status_screen() {
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_HEATED_BED, HAS_FAN) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+    const bool fb5_active = fb5_print::active();
+    if (fb5_active != fb5_print::was_active) {
+      fb5_print::was_active = fb5_active;
+      clear_lcd();
+    }
+    if (fb5_active) {
+      if (tft.queue.is_empty() && !tft.is_busy()) fb5_print::draw();
+      return;
+    }
+  #endif
   const bool blink = get_blink();
   TERN_(TOUCH_SCREEN, touch.clear());
 
@@ -377,12 +417,25 @@ void MarlinUI::draw_status_screen() {
     // Flow rate
     tft.canvas(FLOWRATE_X, FLOWRATE_Y, FLOWRATE_W, FLOWRATE_H);
     tft.set_background(COLOR_BACKGROUND);
+    #if ALL(TOUCH_SCREEN, HAS_HEATED_BED) && HOTENDS == 1 && TFT_WIDTH == 480 && TFT_HEIGHT == 320
+      if (fb5_preheat_available()) {
+        const bool heating_petg = thermalManager.degTargetHotend(0) == 220 && thermalManager.degTargetBed() == 80;
+        const uint16_t button_color = heating_petg ? COLOR_RATE_100 : COLOR_CONTROL_ENABLED;
+        tft.add_rectangle(0, 0, FLOWRATE_W, FLOWRATE_H, button_color);
+        tft_string.set("PETG");
+        tft.add_text(tft_string.center(FLOWRATE_W), tft_string.vcenter(FLOWRATE_H), button_color, tft_string);
+        touch.add_control(BUTTON, FLOWRATE_X, FLOWRATE_Y, FLOWRATE_W, FLOWRATE_H, fb5_preheat_petg);
+      }
+      else
+    #endif
+    {
     color = planner.flow_percentage[0] == 100 ? COLOR_RATE_100 : COLOR_RATE_ALTERED;
     tft.add_image(FLOWRATE_ICON_X, FLOWRATE_ICON_Y, imgFlowRate, color);
     tft_string.set(i16tostr3rj(planner.flow_percentage[motion.extruder]));
     tft_string.add('%');
     tft.add_text(FLOWRATE_TEXT_X, FLOWRATE_TEXT_Y, color, tft_string);
     TERN_(TOUCH_SCREEN, touch.add_control(FLOWRATE, FLOWRATE_X, FLOWRATE_Y, FLOWRATE_W, FLOWRATE_H, motion.extruder));
+    }
   #endif
 
   #if ENABLED(TOUCH_SCREEN)

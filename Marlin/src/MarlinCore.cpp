@@ -76,6 +76,10 @@
   #include <lvgl.h>
 #endif
 
+#if ENABLED(SERGEY_MKS_WIFI)
+  #include "module/mks_wifi/sergey_port.h"
+#endif
+
 #if ENABLED(MKS_WIFI_MODULE)
   #include "feature/mks_wifi/wifi_module.h"
 #endif
@@ -1773,12 +1777,19 @@ void setup() {
     SETUP_RUN(tft_lvgl_init());
   #endif
 
+  #if ENABLED(SERGEY_MKS_WIFI)
+    mks_wifi_init();
+  #endif
+
   // Without the LVGL UI nothing else starts the WiFi module
   #if ENABLED(MKS_WIFI_MODULE) && !HAS_TFT_LVGL_UI
     SETUP_RUN(mks_esp_wifi_init());
     #if HAS_MEDIA
       if (!card.isMounted()) SETUP_RUN(card.mount());  // Mount SD to look for ESP firmware
-      SETUP_RUN(mks_wifi_firmware_update());
+      // FB5_COLORUI_TOOLS: Color UI requires an explicit confirmation in the WiFi menu.
+      #if !(ALL(TFT_COLOR_UI, TOUCH_SCREEN, MKS_WIFI_MODULE) && DISABLED(NOVIN3DP_GALAXY_UI))
+        SETUP_RUN(mks_wifi_firmware_update());
+      #endif
     #endif
   #endif
 
@@ -1828,7 +1839,10 @@ void setup() {
   #ifdef STARTUP_TUNE
     // Play a short startup tune before continuing.
     constexpr uint16_t tune[] = STARTUP_TUNE;
-    for (uint8_t i = 0; i < COUNT(tune) - 1; i += 2) BUZZ(tune[i + 1], tune[i]);
+    if (FB5_SOUND_ENABLED(FB5_SOUND_STARTUP))
+      for (uint8_t i = 0; i < COUNT(tune) - 1; i += 2) BUZZ(tune[i + 1], tune[i]);
+  #elif ALL(SERGEY_MKS_WIFI, HAS_BEEPER)
+    if (FB5_SOUND_ENABLED(FB5_SOUND_STARTUP)) BUZZ(100, 800);
   #endif
 
   SETUP_LOG("setup() completed.");
@@ -1859,6 +1873,8 @@ void loop() {
     #endif
 
     queue.advance();
+
+    TERN_(SERGEY_MKS_WIFI, sergey_wifi_report_state());
 
     #if ANY(POWER_OFF_TIMER, POWER_OFF_WAIT_FOR_COOLDOWN)
       powerManager.checkAutoPowerOff();

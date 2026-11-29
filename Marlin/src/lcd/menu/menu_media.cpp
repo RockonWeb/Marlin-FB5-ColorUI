@@ -131,7 +131,18 @@ void menu_file_selector_usb() {
   ui.goto_screen(menu_file_selector);
 }
 
+#if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_MEDIA) && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+  void fb5_gallery_draw();
+  void fb5_gallery_confirm() {
+    MenuItem_sdfile::action(GET_TEXT_F(MSG_MEDIA_MENU), card);
+  }
+#endif
+
 void menu_file_selector() {
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, HAS_TFT_GCODE_PREVIEW, GCODE_PREVIEW_QOI, HAS_MEDIA) && TFT_WIDTH == 480 && TFT_HEIGHT == 320 && DISABLED(NOVIN3DP_GALAXY_UI)
+    fb5_gallery_draw();
+    return;
+  #endif
   ui.encoder_direction_menus();
 
   #if HAS_MARLINUI_U8GLIB
@@ -158,7 +169,12 @@ void menu_file_selector() {
       if (_menuLineNr != _thisItemNr)
         SKIP_ITEM();
       else {
-        card.selectFileByIndexSorted(i);
+        // FB5 recent WiFi uploads v1
+        #if ENABLED(SERGEY_MKS_WIFI)
+          card.fb5_select_menu_file(i);
+        #else
+          card.selectFileByIndexSorted(i);
+        #endif
         if (card.flag.filenameIsDir)
           MENU_ITEM(sdfolder, MSG_MEDIA_MENU, card);
         else

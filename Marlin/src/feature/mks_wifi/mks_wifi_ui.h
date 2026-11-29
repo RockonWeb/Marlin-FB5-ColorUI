@@ -160,18 +160,7 @@
 
   #define MKSW_PRINT_STATE        mksWifi.print_state
 
-  // Nothing else tracks the print without the LVGL UI, so derive the state from the
-  // media print before acting on a host request. Otherwise a print finished or
-  // cancelled on the printer stays WORKING forever (and blocks the next M24).
-  inline void mksw_sync_print_state() {
-    if (card.isStillPrinting()) // Not while a cancel is still being processed
-      mksWifi.print_state = WORKING;
-    else if (card.isPaused() && print_job_timer.isPaused()) // A file selected with M23 but not started is open too
-      mksWifi.print_state = PAUSED;
-    else
-      mksWifi.print_state = IDLE;
-  }
-  #define MKSW_SYNC_PRINT_STATE() mksw_sync_print_state()
+  // FB5_COLORUI_TOOLS: use the out-of-line sync implementation above.
 
   // Without the UI, let Marlin's own M25/M24 handle the pause and resume
   // (print job timer, head parking, host notifications).

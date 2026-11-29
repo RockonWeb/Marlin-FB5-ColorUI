@@ -268,6 +268,7 @@ public:
   #endif
 
   static void chirp() {
+    if (!FB5_SOUND_ENABLED(FB5_SOUND_TOUCH)) return;
     TERN_(HAS_CHIRP, TERN(USE_MARLINUI_BUZZER, buzz, BUZZ)(LCD_FEEDBACK_FREQUENCY_DURATION_MS, LCD_FEEDBACK_FREQUENCY_HZ));
   }
 

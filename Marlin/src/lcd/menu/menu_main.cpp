@@ -72,6 +72,12 @@ void menu_motion();
 void menu_temperature();
 void menu_configuration();
 
+#if ALL(TFT_COLOR_UI, TOUCH_SCREEN, SERGEY_MKS_WIFI) && DISABLED(NOVIN3DP_GALAXY_UI) // FB5_COLORUI_TOOLS
+  void menu_fb5_wifi();
+  void menu_fb5_quick();
+  void menu_fb5_sound();
+#endif
+
 #if ANY(HAS_LEVELING, HAS_BED_PROBE, ASSISTED_TRAMMING_WIZARD, LCD_BED_TRAMMING)
   void menu_probe_level();
 #endif
@@ -460,6 +466,17 @@ void menu_main() {
   #endif
 
   SUBMENU(MSG_CONFIGURATION, menu_configuration);
+
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, SERGEY_MKS_WIFI) && DISABLED(NOVIN3DP_GALAXY_UI)
+    SUBMENU_F(F("Sound settings"), menu_fb5_sound);
+  #endif
+
+  #if ALL(TFT_COLOR_UI, TOUCH_SCREEN, SERGEY_MKS_WIFI) && DISABLED(NOVIN3DP_GALAXY_UI)
+    if (!busy && !marlin.printingIsPaused()) {
+      SUBMENU_F(F("WiFi"), menu_fb5_wifi);
+      SUBMENU_F(F("Quick tools"), menu_fb5_quick);
+    }
+  #endif
 
   #if ENABLED(CUSTOM_MENU_MAIN)
     if (TERN1(CUSTOM_MENU_MAIN_ONLY_IDLE, !busy)) {

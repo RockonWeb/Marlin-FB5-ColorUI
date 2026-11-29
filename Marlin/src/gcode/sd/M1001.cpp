@@ -30,6 +30,13 @@
 #include "../../module/temperature.h"
 #include "../../sd/cardreader.h"
 
+#if ENABLED(SERGEY_MKS_WIFI)
+  #include "../../module/mks_wifi/sergey_port.h"
+#endif
+#if ALL(SERGEY_MKS_WIFI, HAS_BEEPER)
+  #include "../../libs/buzzer.h"
+#endif
+
 #ifdef SD_FINISHED_RELEASECOMMAND
   #include "../queue.h"
 #endif
@@ -84,6 +91,8 @@ void GcodeSuite::M1001() {
   // Stop the print job timer
   process_subcommands_now(F("M77"));
 
+  TERN_(SERGEY_MKS_WIFI, sergey_wifi_report_state(true));
+
   // Set the progress bar "done" state
   TERN_(SET_PROGRESS_PERCENT, ui.set_progress_done());
 
@@ -109,6 +118,9 @@ void GcodeSuite::M1001() {
     process_subcommands_now(F(SD_FINISHED_RELEASECOMMAND));
   #endif
 
+  #if ALL(SERGEY_MKS_WIFI, HAS_BEEPER)
+    if (FB5_SOUND_ENABLED(FB5_SOUND_PRINT_DONE)) { BUZZ(100, 659); BUZZ(80); BUZZ(180, 880); }
+  #endif
   TERN_(EXTENSIBLE_UI, ExtUI::onPrintDone());
 
   // Re-select the last printed file in the UI
